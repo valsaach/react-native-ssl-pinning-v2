@@ -1,7 +1,7 @@
 
 # react-native-ssl-pinning
 
-React-Native ssl pinning & public key pinning using OkHttp 3 in Android, and AFNetworking on iOS. 
+React-Native ssl pinning & public key pinning using OkHttp 3 in Android, and Alamofire on iOS. 
 
 ## NOTES:
 
@@ -68,7 +68,7 @@ https://stackoverflow.com/questions/7885785/using-openssl-to-get-the-certificate
 ```
 #### iOS
  - drag mycert.cer to Xcode project, mark your target and 'Copy items if needed'
- - (skip this if you are using certificate pinning) no extra step needed for public key pinning,  AFNetworking will extract the public key from the certificate. 
+ - (skip this if you are using certificate pinning) no extra step needed for public key pinning, Alamofire will extract the public key from the certificate. 
 
 #### Android
  -  Only if using certificate pinning : place your .cer files under src/main/assets/

@@ -11,13 +11,15 @@ Pod::Spec.new do |s|
   s.license      = package['license']
   # s.license      = { :type => "MIT", :file => "FILE_LICENSE" }
   s.author       = { "author" => "author@domain.cn" }
-  s.platform     = :ios, "9.0"
+  s.platform     = :ios, "12.0"
   s.source       = { :git => "https://github.com/MaxToyberman/react-native-ssl-pinning", :tag => "master" }
-  s.source_files  = "ios/RNSslPinning/**/*.{h,m}"
+  s.source_files  = "ios/RNSslPinning/**/*.{h,m,swift}"
   s.requires_arc = true
+  s.swift_version = "5.0"
+  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
 
 
   s.dependency "React"
-  s.dependency "AFNetworking", "~> 4.0"
+  s.dependency "Alamofire", "~> 5.12"
 
 end
