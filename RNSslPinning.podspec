@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   # s.license      = { :type => "MIT", :file => "FILE_LICENSE" }
   s.author       = { "author" => "author@domain.cn" }
   s.platform     = :ios, "12.0"
-  s.source       = { :git => "https://github.com/MaxToyberman/react-native-ssl-pinning", :tag => "master" }
+  s.source       = { :git => "https://github.com/valsaach/react-native-ssl-pinning-v2", :tag => "v#{s.version}" }
   s.source_files  = "ios/RNSslPinning/**/*.{h,m,swift}"
   s.requires_arc = true
   s.swift_version = "5.0"
