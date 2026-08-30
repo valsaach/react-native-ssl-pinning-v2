@@ -20,7 +20,7 @@ Under the hood, each platform implements pinning with its own native HTTP
 stack:
 
 - **Android** (`android/src/main/java/com/toyberman/`): a `ReactContextBaseJavaModule` (`RNSslPinningModule`) that builds and drives an **OkHttp3** `OkHttpClient`, using OkHttp's `CertificatePinner` (public-key pinning) or a custom `X509TrustManager` built from bundled `.cer` files (certificate pinning).
-- **iOS** (`ios/RNSslPinning/`): an Objective-C `RCTBridgeModule` (`RNSslPinning`) that drives **AFNetworking**'s `AFURLSessionManager`, configured with an `AFSecurityPolicy` in `AFSSLPinningModeCertificate` or `AFSSLPinningModePublicKey` mode.
+- **iOS** (`ios/RNSslPinning/`): an Objective-C `RCTBridgeModule` (`RNSslPinning`) that calls into a small Swift wrapper (`RNSslPinningNetworking.swift`) driving **Alamofire**'s `Session`, configured with a `ServerTrustManager` using `PinnedCertificatesTrustEvaluator` or `PublicKeysTrustEvaluator`. (Previously AFNetworking's `AFURLSessionManager`/`AFSecurityPolicy` — migrated after AFNetworking was deprecated/archived by its maintainers in 2023.)
 
 The module is a classic (old-architecture) React Native **Native Module**
 exposed via the bridge — there is no TurboModule/Fabric (New Architecture)
@@ -41,16 +41,16 @@ implementation.
 ┌───────────────────────────┐   ┌───────────────────────────────┐
 │ Android native module      │   │ iOS native module               │
 │ RNSslPinningModule.java     │   │ RNSslPinning.m                  │
-│  - routes to OkHttpUtils    │   │  - builds AFSecurityPolicy      │
-│  - manages CookieJar        │   │  - builds AFURLSessionManager   │
+│  - routes to OkHttpUtils    │   │  - calls RNSslPinningNetworking │
+│  - manages CookieJar        │   │    (Swift, wraps Alamofire)     │
 │  - builds Request, callback │   │  - handles multipart/body       │
 └───────────┬─────────────────┘   └───────────────┬─────────────────┘
             ▼                                      ▼
 ┌───────────────────────────┐   ┌───────────────────────────────┐
-│ OkHttpUtils.java            │   │ AFNetworking (AFSecurityPolicy) │
-│  - CertificatePinner (PK)   │   │  - certificate pinning mode      │
-│  - X509TrustManager (cert)  │   │  - public-key pinning mode       │
-│  - per-domain client cache  │   │  - "none" mode (disable)         │
+│ OkHttpUtils.java            │   │ Alamofire (ServerTrustManager)  │
+│  - CertificatePinner (PK)   │   │  - PinnedCertificatesEvaluator   │
+│  - X509TrustManager (cert)  │   │  - PublicKeysTrustEvaluator      │
+│  - per-domain client cache  │   │  - DisabledTrustEvaluator (off)  │
 └───────────────────────────┘   └───────────────────────────────┘
 ```
 
@@ -58,8 +58,8 @@ Request flow (both platforms follow the same shape):
 
 1. JS calls `fetch(url, options)`.
 2. The native module inspects `options.disableAllSecurity`, `options.sslPinning`, `options.pkPinning` to decide which security policy/trust manager to build.
-3. A native HTTP client (OkHttp on Android, `AFURLSessionManager` on iOS) is configured with that policy and used to perform the request.
-4. The response (status, headers, body) is marshalled back across the bridge as a plain JS object; on Android success/failure routes through `okhttp3.Callback`, on iOS through the `AFURLSessionManager` completion handler.
+3. A native HTTP client (OkHttp on Android, Alamofire's `Session` via the `RNSslPinningNetworking` Swift wrapper on iOS) is configured with that policy and used to perform the request.
+4. The response (status, headers, body) is marshalled back across the bridge as a plain JS object; on Android success/failure routes through `okhttp3.Callback`, on iOS through Alamofire's `.responseData` completion handler.
 5. JS wraps the raw object in a `Response`-like shape with `.json()` / `.text()` convenience methods and resolves/rejects a promise.
 
 ## 3. Detailed design
@@ -97,17 +97,24 @@ Request flow (both platforms follow the same shape):
 
 ### 3.3 iOS native module
 
-**`RNSslPinning`** (`RCT_EXPORT_METHOD`s):
+**`RNSslPinning`** (`RCT_EXPORT_METHOD`s) drives an **Alamofire** `Session`
+via a small Swift wrapper (`RNSslPinningNetworking.swift`) — as of this
+migration, iOS no longer depends on AFNetworking (deprecated/archived by its
+maintainers since 2023-01-17; they publicly recommended Alamofire as the
+successor).
 
 - `fetch:obj:callback:` — the main entry point.
-  - Reads all certificates bundled in the app's main bundle (`AFSecurityPolicy certificatesInBundle:`, which internally does `[bundle pathsForResourcesOfType:@"cer" inDirectory:@"."]`) — it pins against **every** `.cer` file present in the bundle. Confirmed by inspection: `obj[@"sslPinning"]` (the JS-supplied cert list) is **never read anywhere in `RNSslPinning.m`** — only `pkPinning`, `disableAllSecurity`, `method`, `timeoutInterval`, `headers`, and `body` are read from the options object. So this isn't "iOS ignores some of what you pass" — the `sslPinning.certs` array has **zero effect on iOS**; it exists purely to satisfy Android and the shared TypeScript type.
-  - Chooses an `AFSecurityPolicy` pinning mode:
-    - `disableAllSecurity` → `AFSSLPinningModeNone`, plus `allowInvalidCertificates = YES` and `validatesDomainName = NO` (fully open).
-    - `pkPinning: true` → `AFSSLPinningModePublicKey`.
-    - default → `AFSSLPinningModeCertificate`.
-  - Builds an `AFURLSessionManager` with that policy, sets headers/method/timeout, and dispatches either a normal request (`performRequest:`) or a multipart upload (`performMultipartRequest:`) depending on the body shape.
-  - Supports optional, DEBUG-only `requestObserver` / `responseObserver` blocks (set via class methods `setRequestObserver:` / `setResponseObserver:`) that let a host app tap into outgoing requests/incoming responses for debugging — mirrors the Android debug interceptor feature.
-- `getCookies:` / `removeCookieByName:` — operate directly on `NSHTTPCookieStorage.sharedHTTPCookieStorage` (the system-wide cookie jar), unlike Android's private in-memory store.
+  - Reads `pkPinning`/`disableAllSecurity`/`method`/`timeoutInterval`/`headers`/`body` from the options object — `obj[@"sslPinning"]` (the JS-supplied cert list) is still **never read anywhere in `RNSslPinning.m`**; this behavior is unchanged by the migration. See §4.5 for what this means in practice.
+  - Delegates the actual pinning-mode selection to `RNSslPinningNetworking.makeSession(host:pkPinning:disableAllSecurity:)`, which builds an Alamofire `ServerTrustManager` scoped to the request's host:
+    - `disableAllSecurity` → `DisabledTrustEvaluator()` for that host (no trust evaluation at all).
+    - `pkPinning: true` → `PublicKeysTrustEvaluator`, built from `SecCertificateCopyKey(_:)` on each bundled cert's public key.
+    - default → `PinnedCertificatesTrustEvaluator`, comparing against the full bundled certificate.
+  - Certificates are still sourced by scanning every `.cer` file at the app bundle's resource root (`Bundle.main.paths(forResourcesOfType: "cer", inDirectory: nil)`) — the same non-recursive, bundle-wide scan `AFSecurityPolicy certificatesInBundle:` used to perform, so the iOS pinning behavior documented in §4.1/§4.5 is unchanged by this migration; only the underlying trust-evaluation library changed.
+  - Dispatches either a normal request (`performRequest:`, → `RNSslPinningNetworking.performRequest:pkPinning:disableAllSecurity:completion:`) or a multipart upload (`performMultipartRequest:`, → `RNSslPinningNetworking.performMultipartRequest:pkPinning:disableAllSecurity:parts:completion:`) depending on the body shape. Both apply `.validate(statusCode: 200..<300)` before calling back, preserving the old AFNetworking behavior where a non-2xx response was treated as an "error" callback arg (carrying the response body) rather than a success.
+  - Supports optional, DEBUG-only `requestObserver` / `responseObserver` blocks (set via class methods `setRequestObserver:` / `setResponseObserver:`) that let a host app tap into outgoing requests/incoming responses for debugging — mirrors the Android debug interceptor feature. Unchanged by the migration; the observer still receives the real `NSHTTPURLResponse`.
+- `getCookies:` / `removeCookieByName:` — operate directly on `NSHTTPCookieStorage.sharedHTTPCookieStorage` (the system-wide cookie jar), unlike Android's private in-memory store. Not part of the Alamofire migration — these never touched AFNetworking.
+
+One behavioral improvement from the migration worth noting: `disableAllSecurity` is now expressed as an explicit, single, host-scoped `DisabledTrustEvaluator()` rather than the old pairing of two independently-settable booleans (`allowInvalidCertificates` + `validatesDomainName`). That pairing was flagged in `docs/MAINTENANCE.md` as a footgun (easy to leave a validation gap by setting one but not the other); Alamofire's `ServerTrustManager` API makes "trust nothing" and "trust with pinning" mutually exclusive, structurally-enforced choices per host.
 
 ### 3.4 Options contract (`index.d.ts`)
 
@@ -165,13 +172,17 @@ normally decided:
   the app-local keystore. The system-wide Android trust store (`/system/etc/
   security/cacerts` plus user-added certs) is never consulted for this
   connection.
-- **iOS** (`AFSecurityPolicy`, used via `AFURLSessionManager`): intercepts
-  the TLS server-trust authentication challenge and compares the server's
-  presented certificate (or, in public-key mode, its extracted
-  `SubjectPublicKeyInfo`) directly against the `.cer` files bundled into the
-  app, instead of letting the OS's default `SecTrustEvaluate` chain-of-trust
-  walk (which would consult the Keychain's trusted root list) make the
-  decision.
+- **iOS** (`RNSslPinningNetworking.makeSession`, Alamofire's `ServerTrustManager`
+  with `PinnedCertificatesTrustEvaluator`/`PublicKeysTrustEvaluator`):
+  intercepts the TLS server-trust authentication challenge and compares the
+  server's presented certificate (or, in public-key mode, its extracted
+  public key, via `SecCertificateCopyKey`) directly against the `.cer` files
+  bundled into the app, instead of letting the OS's default
+  `SecTrustEvaluate` chain-of-trust walk (which would consult the Keychain's
+  trusted root list) make the decision. (Prior to the Alamofire migration,
+  `AFSecurityPolicy`/`AFURLSessionManager` performed this same interception;
+  the mechanism — and the "no OS trust store consulted" behavior — is
+  unchanged, only the library implementing it changed.)
 
 The practical upshot: **the only place a pinned certificate needs to be
 "installed" is inside the app bundle itself** — `android/app/src/main/
@@ -184,7 +195,7 @@ doesn't match the app's own pinned value — and, symmetrically, a self-signed
 cert the OS *would* reject is accepted if it does match.
 
 One nuance this implies for iOS specifically (detailed further in §4.5):
-because `AFSecurityPolicy` pulls its trusted set from *every* `.cer` file in
+because the trust evaluator pulls its trusted set from *every* `.cer` file in
 the bundle rather than a per-call JS list, pinning on iOS is an
 app-bundle-wide decision made at build time, not a per-request one made at
 call time the way it is on Android.

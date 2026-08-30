@@ -1,31 +1,30 @@
 
-# react-native-ssl-pinning
+# react-native-ssl-pinning-v2
 
-React-Native ssl pinning & public key pinning using OkHttp 3 in Android, and AFNetworking on iOS. 
+React-Native ssl pinning & public key pinning using OkHttp 3 in Android, and Alamofire on iOS.
 
-## NOTES:
-
-- for RN 0.60.0 or later use `react-native-ssl-pinning@latest`
-
+> **Note:** this is a maintained fork of [`react-native-ssl-pinning`](https://github.com/MaxToyberman/react-native-ssl-pinning) by Max Toyberman, published as `react-native-ssl-pinning-v2`. All credit for the original library goes to Max — this fork builds on his work. The main change from the original is the iOS native layer: AFNetworking (deprecated/archived by its maintainers since 2023) has been replaced with Alamofire. The JS API is unchanged, so upgrading from `react-native-ssl-pinning` is a drop-in package swap. Requires iOS 12.0+ (raised from 9.0) and React Native 0.60+ (autolinking).
+>
+> Modified by Vinod, with Claude.
 
 ## Getting started
 
-`$ npm install react-native-ssl-pinning --save`
+`$ npm install react-native-ssl-pinning-v2 --save`
 
 
 ### Mostly automatic installation
 
 > If you are using `React Native 0.60.+` [the link should happen automatically](https://github.com/react-native-community/cli/blob/master/docs/autolinking.md). in iOS run pod install
 
-`$ react-native link react-native-ssl-pinning`
+### Manual installation (React Native < 0.60 only)
 
-### Manual installation
-
+<details>
+<summary>Expand for legacy manual linking steps</summary>
 
 #### iOS
 
 1. In XCode, in the project navigator, right click `Libraries` ➜ `Add Files to [your project's name]`
-2. Go to `node_modules` ➜ `react-native-ssl-pinning` and add `RNSslPinning.xcodeproj`
+2. Go to `node_modules` ➜ `react-native-ssl-pinning-v2` and add `RNSslPinning.xcodeproj`
 3. In XCode, in the project navigator, select your project. Add `libRNSslPinning.a` to your project's `Build Phases` ➜ `Link Binary With Libraries`
 4. Run your project (`Cmd+R`)<
 
@@ -44,13 +43,15 @@ allprojects {
   - Add `new RNSslPinningPackage()` to the list returned by the `getPackages()` method
 2. Append the following lines to `android/settings.gradle`:
   	```
-  	include ':react-native-ssl-pinning'
-  	project(':react-native-ssl-pinning').projectDir = new File(rootProject.projectDir, 	'../node_modules/react-native-ssl-pinning/android')
+  	include ':react-native-ssl-pinning-v2'
+  	project(':react-native-ssl-pinning-v2').projectDir = new File(rootProject.projectDir, 	'../node_modules/react-native-ssl-pinning-v2/android')
   	```
 3. Insert the following lines inside the dependencies block in `android/app/build.gradle`:
   	```
-      compile project(':react-native-ssl-pinning')
+      compile project(':react-native-ssl-pinning-v2')
   	```
+
+</details>
 
 
 ## Usage
@@ -68,7 +69,7 @@ https://stackoverflow.com/questions/7885785/using-openssl-to-get-the-certificate
 ```
 #### iOS
  - drag mycert.cer to Xcode project, mark your target and 'Copy items if needed'
- - (skip this if you are using certificate pinning) no extra step needed for public key pinning,  AFNetworking will extract the public key from the certificate. 
+ - (skip this if you are using certificate pinning) no extra step needed for public key pinning, Alamofire will extract the public key from the certificate. 
 
 #### Android
  -  Only if using certificate pinning : place your .cer files under src/main/assets/
@@ -103,7 +104,7 @@ https://stackoverflow.com/questions/7885785/using-openssl-to-get-the-certificate
  ### Certificate Pinning
 
 ```javascript
-import {fetch} from 'react-native-ssl-pinning';
+import {fetch} from 'react-native-ssl-pinning-v2';
 
 fetch(url, {
 	method: "POST" ,
@@ -126,7 +127,7 @@ fetch(url, {
 ```
  ### Public Key Pinning
 ```javascript
-import {fetch} from 'react-native-ssl-pinning';
+import {fetch} from 'react-native-ssl-pinning-v2';
 
 fetch("https://publicobject.com", {
       method: "GET" ,
@@ -176,7 +177,7 @@ fetch("https://publicobject.com", {
  ### Cookies Handling
 
 ```javascript
-import {removeCookieByName} from 'react-native-ssl-pinning';
+import {removeCookieByName} from 'react-native-ssl-pinning-v2';
 
 
 removeCookieByName('cookieName')

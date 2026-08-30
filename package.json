@@ -1,7 +1,7 @@
 {
-  "name": "react-native-ssl-pinning",
-  "version": "1.6.0",
-  "description": "React-Native Ssl pinning using OkHttp 3 in Android, and AFNetworking on iOS.",
+  "name": "react-native-ssl-pinning-v2",
+  "version": "1.0.0",
+  "description": "React-Native ssl pinning using OkHttp 3 in Android, and Alamofire on iOS.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
@@ -11,16 +11,23 @@
   ],
   "types": "./index.d.ts",
   "author": "Max Toyberman",
+  "contributors": [
+    {
+      "name": "Vinod",
+      "email": "iamvinod777@gmail.com",
+      "url": "https://github.com/valsaach"
+    }
+  ],
   "dependencies": {
     "q": "^1.4.1"
   },
   "license": "MIT",
-  "homepage": "https://github.com/MaxToyberman/react-native-ssl-pinning#README",
+  "homepage": "https://github.com/valsaach/react-native-ssl-pinning-v2#README",
   "peerDependencies": {
     "react-native": "*"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MaxToyberman/react-native-ssl-pinning.git"
+    "url": "git+https://github.com/valsaach/react-native-ssl-pinning-v2.git"
   }
 }
